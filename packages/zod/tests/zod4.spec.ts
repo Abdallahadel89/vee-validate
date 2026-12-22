@@ -7,7 +7,7 @@
 // `instanceof ZodObject` / `instanceof ZodDefault` checks, so `zod` is pointed at zod 4 for this file only.
 import { useForm } from '@/vee-validate';
 import { toTypedSchema } from '@/zod';
-import { mountWithHoc, flushPromises } from '../../vee-validate/tests/helpers';
+import { mountWithHoc, flushPromises, setValue } from '../../vee-validate/tests/helpers';
 import { z } from 'zod4';
 
 vi.mock('zod', async () => await import('zod4'));
@@ -80,4 +80,63 @@ test('keeps default values with a refinement on zod 4', () => {
     name: 'test',
     object: { nestedDefault: 'nested' },
   });
+});
+
+// #5153
+test('handles zod 4 union errors', async () => {
+  const wrapper = mountWithHoc({
+    setup() {
+      const schema = z.object({
+        email: z.string().email().min(1, 'Email is required'),
+        name: z.string().min(1, 'Name is required'),
+      });
+
+      const schemaBothUndefined = z.object({
+        email: z.undefined(),
+        name: z.undefined(),
+      });
+
+      const bothOrNeither = schema.or(schemaBothUndefined);
+
+      const { defineField, errors } = useForm({
+        validationSchema: typed(bothOrNeither),
+      });
+
+      const [email] = defineField('email', { validateOnModelUpdate: true });
+      const [name] = defineField('name', { validateOnModelUpdate: true });
+
+      return {
+        schema,
+        email,
+        name,
+        errors,
+      };
+    },
+    template: `
+    <div>
+      <input id="email" name="email" v-model="email" />
+      <span id="emailErr">{{ errors.email }}</span>
+
+      <input id="name" name="name" v-model="name" />
+      <span id="nameErr">{{ errors.name }}</span>
+    </div>
+    `,
+  });
+
+  const email = wrapper.$el.querySelector('#email');
+  const name = wrapper.$el.querySelector('#name');
+  const emailError = wrapper.$el.querySelector('#emailErr');
+  const nameError = wrapper.$el.querySelector('#nameErr');
+
+  await flushPromises();
+
+  setValue(name, '4');
+  await flushPromises();
+  expect(nameError.textContent).toBe('Invalid input: expected undefined, received string');
+
+  setValue(email, 'test@gmail.com');
+  await flushPromises();
+
+  expect(emailError.textContent).toBe('');
+  expect(nameError.textContent).toBe('');
 });

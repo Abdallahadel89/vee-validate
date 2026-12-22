@@ -94,14 +94,25 @@ export function toTypedSchema<
   return schema;
 }
 
+// zod 3 puts the errors of each union branch in `unionErrors` (each with `issues`),
+// zod 4 puts the issues of each branch in `errors`.
+function getUnionIssues(issue: ZodIssue): ZodIssue[] {
+  const { unionErrors, errors } = issue as unknown as {
+    unionErrors?: { issues: ZodIssue[] }[];
+    errors?: ZodIssue[][];
+  };
+
+  if (unionErrors) {
+    return unionErrors.flatMap(ue => ue.issues);
+  }
+
+  return (errors ?? []).flat();
+}
 function processIssues(issues: ZodIssue[], errors: Record<string, TypedSchemaError>): void {
   issues.forEach(issue => {
     const path = normalizeFormPath(issue.path.join('.'));
     if (issue.code === 'invalid_union') {
-      processIssues(
-        issue.unionErrors.flatMap(ue => ue.issues),
-        errors,
-      );
+      processIssues(getUnionIssues(issue), errors);
 
       if (!path) {
         return;

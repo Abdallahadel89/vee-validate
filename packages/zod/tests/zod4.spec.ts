@@ -81,3 +81,24 @@ test('keeps default values with a refinement on zod 4', () => {
     object: { nestedDefault: 'nested' },
   });
 });
+test('reads default values through .transform() on zod 4', () => {
+  const schema = typed(z.object({ name: z.string().default('x'), age: z.string() }).transform(v => v));
+
+  expect(schema.cast?.({})).toEqual({ name: 'x', age: undefined });
+});
+
+test('reads default values through z.preprocess() on zod 4', () => {
+  const schema = typed(z.preprocess(v => v, z.object({ name: z.string().default('x'), age: z.string() })));
+
+  expect(schema.cast?.({})).toEqual({ name: 'x', age: undefined });
+});
+
+test('reads default values of nested objects with .transform() on zod 4', () => {
+  const schema = typed(
+    z.object({
+      nested: z.object({ name: z.string().default('x'), age: z.string() }).transform(v => v),
+    }),
+  );
+
+  expect(schema.cast?.({})).toEqual({ nested: { name: 'x', age: undefined } });
+});

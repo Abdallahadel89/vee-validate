@@ -124,6 +124,14 @@ function getDefaults<Schema extends ZodSchema>(schema: Schema): unknown {
     return getDefaults(schema.innerType());
   }
 
+  // zod 4 wraps `.transform()` and `z.preprocess()` in a ZodPipe.
+  if (isPipeSchema(schema)) {
+    const { in: input, out } = (schema as unknown as { _def: { in: ZodSchema; out: ZodSchema } })._def;
+
+    // `.transform()` pipes the schema into a transform step, `z.preprocess()` pipes a transform step into the schema.
+    return getDefaults(getZod4DefType(input) === 'transform' ? out : input);
+  }
+
   if (!(schema instanceof ZodObject)) {
     return undefined;
   }
@@ -136,8 +144,8 @@ function getDefaults<Schema extends ZodSchema>(schema: Schema): unknown {
         return [key, typeof defaultValue === 'function' ? defaultValue() : defaultValue];
       }
 
-      if (value instanceof ZodObject || isEffectsSchema(value)) {
-        return [key, getDefaults(value)];
+      if (value instanceof ZodObject || isEffectsSchema(value) || isPipeSchema(value)) {
+        return [key, getDefaults(value as ZodSchema)];
       }
 
       return [key, undefined];
@@ -209,4 +217,12 @@ function isEffectsSchema(schema: unknown): schema is ZodEffects<any> {
   const type = getDefType(schema);
 
   return type !== undefined && type === ZodFirstPartyTypeKind.ZodEffects;
+}
+
+function getZod4DefType(schema: unknown): unknown {
+  return (schema as { _def?: { type?: unknown } } | null | undefined)?._def?.type;
+}
+
+function isPipeSchema(schema: unknown): boolean {
+  return getZod4DefType(schema) === 'pipe';
 }

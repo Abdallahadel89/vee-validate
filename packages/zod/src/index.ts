@@ -7,7 +7,6 @@ import {
   ParseParams,
   ZodIssue,
   AnyZodObject,
-  ZodArrayDef,
   ZodArray,
   ZodFirstPartyTypeKind,
   ZodType,
@@ -181,7 +180,7 @@ function getSchemaForPath(path: string, schema: ZodSchema): ZodSchema | null {
     }
 
     if (isIndex(p) && isArraySchema(currentSchema)) {
-      currentSchema = (currentSchema._def as ZodArrayDef).type;
+      currentSchema = currentSchema.element;
     }
   }
 
@@ -193,11 +192,11 @@ function getDefType(schema: ZodSchema) {
 }
 
 function isArraySchema(schema: ZodSchema): schema is ZodArray<any, any> {
-  return getDefType(schema) === ZodFirstPartyTypeKind.ZodArray;
+  return schema instanceof ZodArray;
 }
 
 function isObjectSchema(schema: ZodSchema): schema is AnyZodObject {
-  return getDefType(schema) === ZodFirstPartyTypeKind.ZodObject;
+  return schema instanceof ZodObject;
 }
 
 function isEffectsSchema(schema: unknown): schema is ZodEffects<any> {

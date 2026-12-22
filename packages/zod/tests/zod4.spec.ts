@@ -5,7 +5,7 @@
 //
 // The adapter imports from `zod` (zod 3 in this repo). Schemas built with zod 4 would not match its
 // `instanceof ZodObject` / `instanceof ZodDefault` checks, so `zod` is pointed at zod 4 for this file only.
-import { useForm } from '@/vee-validate';
+import { useForm, useField } from '@/vee-validate';
 import { toTypedSchema } from '@/zod';
 import { mountWithHoc, flushPromises } from '../../vee-validate/tests/helpers';
 import { z } from 'zod4';
@@ -80,4 +80,110 @@ test('keeps default values with a refinement on zod 4', () => {
     name: 'test',
     object: { nestedDefault: 'nested' },
   });
+});
+test('reports required state on fields on zod 4', async () => {
+  const metaSpy = vi.fn();
+  mountWithHoc({
+    setup() {
+      const schema = typed(
+        z.object({
+          'not.nested.req': z.string(),
+          name: z.string().optional(),
+          email: z.string(),
+          nested: z.object({
+            arr: z.array(z.object({ req: z.string(), nreq: z.string().optional() })),
+            obj: z.object({
+              req: z.string(),
+              nreq: z.string().optional(),
+            }),
+          }),
+        }),
+      );
+
+      useForm({
+        validationSchema: schema,
+      });
+
+      const { meta: name } = useField('name');
+      const { meta: email } = useField('email');
+      const { meta: req } = useField('nested.obj.req');
+      const { meta: nreq } = useField('nested.obj.nreq');
+      const { meta: arrReq } = useField('nested.arr.0.req');
+      const { meta: arrNreq } = useField('nested.arr.1.nreq');
+      const { meta: nonNested } = useField('[not.nested.req]');
+
+      metaSpy({
+        name: name.required,
+        email: email.required,
+        objReq: req.required,
+        objNreq: nreq.required,
+        arrReq: arrReq.required,
+        arrNreq: arrNreq.required,
+        nonNested: nonNested.required,
+      });
+
+      return {
+        schema,
+      };
+    },
+    template: `<div></div>`,
+  });
+
+  await flushPromises();
+  await expect(metaSpy).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      name: false,
+      email: true,
+      objReq: true,
+      objNreq: false,
+      arrReq: true,
+      arrNreq: false,
+      nonNested: true,
+    }),
+  );
+});
+
+test('reports required false for non-existent fields on zod 4', async () => {
+  const metaSpy = vi.fn();
+  mountWithHoc({
+    setup() {
+      const schema = typed(
+        z.object({
+          name: z.string(),
+          nested: z.object({
+            arr: z.array(z.object({ prop: z.string() })),
+            obj: z.object({}),
+          }),
+        }),
+      );
+
+      useForm({
+        validationSchema: schema,
+      });
+
+      const { meta: email } = useField('email');
+      const { meta: req } = useField('nested.obj.req');
+      const { meta: arrReq } = useField('nested.arr.0.req');
+
+      metaSpy({
+        email: email.required,
+        objReq: req.required,
+        arrReq: arrReq.required,
+      });
+
+      return {
+        schema,
+      };
+    },
+    template: `<div></div>`,
+  });
+
+  await flushPromises();
+  await expect(metaSpy).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      email: false,
+      objReq: false,
+      arrReq: false,
+    }),
+  );
 });

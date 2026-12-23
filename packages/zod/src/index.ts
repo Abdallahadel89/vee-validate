@@ -20,11 +20,29 @@ import { isIndex, isObject, merge, normalizeFormPath } from '../../shared';
 /**
  * Transforms a Zod object schema to Yup's schema
  */
+
+interface Zod4SchemaLike {
+  readonly '~standard': { readonly types?: { readonly input: unknown; readonly output: unknown } | undefined };
+  safeParseAsync(data: unknown, params?: any): Promise<unknown>;
+}
+
+type Zod4Input<TSchema extends Zod4SchemaLike> = NonNullable<TSchema['~standard']['types']>['input'];
+type Zod4Output<TSchema extends Zod4SchemaLike> = NonNullable<TSchema['~standard']['types']>['output'];
+/**
+ * Transforms a Zod object schema to Yup's schema
+ */
 export function toTypedSchema<
   TSchema extends ZodSchema,
   TOutput = output<TSchema>,
   TInput = PartialDeep<input<TSchema>>,
->(zodSchema: TSchema, opts?: Partial<ParseParams>): TypedSchema<TInput, TOutput> {
+>(zodSchema: TSchema, opts?: Partial<ParseParams>): TypedSchema<TInput, TOutput>;
+export function toTypedSchema<
+  TSchema extends Zod4SchemaLike,
+  TOutput = Zod4Output<TSchema>,
+  TInput = PartialDeep<Zod4Input<TSchema>>,
+>(zodSchema: TSchema, opts?: Record<string, unknown>): TypedSchema<TInput, TOutput>;
+export function toTypedSchema(schemaInput: unknown, opts?: Partial<ParseParams>): TypedSchema {
+  const zodSchema = schemaInput as ZodSchema;
   const schema: TypedSchema = {
     __type: 'VVTypedSchema',
     async parse(value) {

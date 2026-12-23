@@ -9,6 +9,7 @@ import { useForm } from '@/vee-validate';
 import { toTypedSchema } from '@/zod';
 import { mountWithHoc, flushPromises } from '../../vee-validate/tests/helpers';
 import { z } from 'zod4';
+import type { TypedSchema } from 'vee-validate';
 
 vi.mock('zod', async () => await import('zod4'));
 
@@ -80,4 +81,23 @@ test('keeps default values with a refinement on zod 4', () => {
     name: 'test',
     object: { nestedDefault: 'nested' },
   });
+});
+// Type-level equality helper.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type OutputOf<S> = S extends TypedSchema<any, infer O> ? O : never;
+type InputOf<S> = S extends TypedSchema<infer I, any> ? I : never;
+
+test('accepts zod 4 schemas without a cast', () => {
+  // No `typed()` helper here on purpose: this is what a zod 4 user writes.
+  const schema = toTypedSchema(z.object({ name: z.string(), age: z.number().optional() }));
+
+  const output: Equal<OutputOf<typeof schema>, { name: string; age?: number | undefined }> = true;
+  const input: Equal<InputOf<typeof schema>, { name?: string; age?: number | undefined }> = true;
+  // @ts-expect-error a plain object is not a schema
+  toTypedSchema({});
+
+  // @ts-expect-error a Standard Schema without zod's parse methods is not accepted
+  toTypedSchema({ '~standard': { version: 1, vendor: 'x', validate: () => ({ value: 1 }) } });
+
+  expect(output && input).toBe(true);
 });
